@@ -183,3 +183,13 @@ it("refreshes valid receipts committed after the initial head read", async () =>
     expect((await f.memory().snapshot()).sequence).toBe(1);
   }
 });
+it("fails closed if an established archive loses its authoritative head", async () => {
+  const f = fixture();
+  await f.memory().append(1, exchange(1));
+  const backup = structuredClone(f.records.get("head")!);
+  f.records.delete("head");
+  await expect(f.memory().snapshot()).rejects.toMatchObject({ code: "integrity" });
+  expect(f.records.has("head")).toBe(false);
+  f.records.set("head", backup);
+  expect((await f.memory().readExchange(1, "turn-1"))?.exchange).toEqual(exchange(1));
+});

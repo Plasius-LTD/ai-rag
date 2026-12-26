@@ -61,3 +61,11 @@ tail, corruption/partial-publication rejection, raw range provenance, input-firs
 capture, authority mismatches, erasure fences and bounded partial recall. No live
 cloud latency, cost, authenticated game UI or physical erasure is established by
 these in-memory tests.
+
+The durable archive includes the authoritative conditional head/catalog, not just
+raw text. Keep versioned/backup recovery for the head under the same private
+retention and erasure policy. An immutable owner anchor makes a missing
+established head fail closed instead of silently resetting history/generation.
+Losing a local cache or derived projection is rebuildable automatically; losing
+the authoritative archive head requires verified archive recovery. Do not restore
+a pre-erasure backup into an active scope; apply erasure records to recovery.

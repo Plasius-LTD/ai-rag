@@ -90,6 +90,7 @@ export function createConversationMemory(options: {
   limit(policy.excerptChars, 32, 8192);
   const timeoutMs = limit(options.timeoutMs ?? 10_000, 1, 300_000);
   const maxText = limit(options.maxTextChars ?? 64 * 1024, 1, 1024 * 1024);
+  let anchorChecked = false;
   const sameIdentity = (v: unknown) => own(v) && v.worldId === identity.worldId && v.actorId === identity.actorId && v.participantId === identity.participantId;
   const samePolicy = (v: unknown) => own(v) && v.version === policy.version && v.excerptChars === policy.excerptChars;
   const checked = <T>(record: StoredConversationRecord | null, predicate: (v: unknown) => boolean): T => {
@@ -122,9 +123,24 @@ export function createConversationMemory(options: {
   async function head(signal: AbortSignal): Promise<{ value: Head; etag: string }> {
     for (let attempt = 0; attempt < 8; attempt++) {
       const record = await store.read("head", signal);
-      if (record) return { value: checked<Head>(record, headShape), etag: record.etag };
+      if (record) {
+        const value = checked<Head>(record, headShape);
+        if (!anchorChecked) {
+          checked(await store.create("anchor", { identity }, signal), (v) => own(v) && sameIdentity(v.identity));
+          anchorChecked = true;
+        }
+        return { value, etag: record.etag };
+      }
+      // An established archive whose head disappeared needs recovery from its
+      // backed-up/versioned head. Never silently reset its erasure generation.
+      if (await store.read("anchor", signal)) fail("integrity");
       const created = await store.compareAndSwap("head", null, { identity, generation: 1, sequence: 0, tail: null, pending: null, projection: null }, signal);
-      if (created) return { value: checked<Head>(created, headShape), etag: created.etag };
+      if (created) {
+        const value = checked<Head>(created, headShape);
+        checked(await store.create("anchor", { identity }, signal), (v) => own(v) && sameIdentity(v.identity));
+        anchorChecked = true;
+        return { value, etag: created.etag };
+      }
     }
     return fail("contention");
   }
