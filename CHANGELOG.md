@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- **Added**
+  - (placeholder)
+
+- **Changed**
+  - (placeholder)
+
+- **Fixed**
+  - (placeholder)
+
+- **Security**
+  - (placeholder)
+
+## [0.2.0] - 2026-12-26
+
 ### Fixed
 - Fail closed when an established archive head disappears instead of resetting history/erasure generation.
 - Encode projection key components unambiguously and refresh receipts committed during concurrent reads/retries.
@@ -322,3 +336,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [0.1.16]: https://github.com/Plasius-LTD/ai-rag/releases/tag/v0.1.16
 [0.1.17]: https://github.com/Plasius-LTD/ai-rag/releases/tag/v0.1.17
 [0.1.18]: https://github.com/Plasius-LTD/ai-rag/releases/tag/v0.1.18
+[0.2.0]: https://github.com/Plasius-LTD/ai-rag/releases/tag/v0.2.0
