@@ -24,7 +24,17 @@
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./conversation-memory": {
+      "import": {
+        "types": "./dist/conversation-memory.d.ts",
+        "default": "./dist/conversation-memory.js"
+      },
+      "require": {
+        "types": "./dist/conversation-memory.d.cts",
+        "default": "./dist/conversation-memory.cjs"
+      }
+    }
   },
   "scripts": {
     "build": "tsup",

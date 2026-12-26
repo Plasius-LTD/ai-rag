@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- Fail closed when an established archive head disappears instead of resetting history/erasure generation.
+- Encode projection key components unambiguously and refresh receipts committed during concurrent reads/retries.
+
+### Added
+- Optional portable conversation source catalogs, exact source references, resumable extractive rebuilds, atomic projection publication and erasure-generation fences over injected private stores.
+
 - **Added**
   - (placeholder)
 

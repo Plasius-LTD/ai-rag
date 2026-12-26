@@ -99,3 +99,26 @@ GitHub-hosted Node.js 24 with pinned npm 11.6.2, uses the protected `production`
 short-lived npm OIDC with provenance, and has no long-lived npm write-token
 fallback. Rollback disables CD; it never rewrites published package history.
 <!-- END PLASIUS RELEASE INTEGRITY -->
+
+## Durable conversation sources and sourced memory
+
+The optional `@plasius/ai-rag/conversation-memory` entry provides an ordered
+conversation source catalog and resumable extractive memory rebuilds over a
+host-injected private conditional record store. Full originals survive compaction;
+no128-message cutoff applies. The host owns authentication, per-character scope,
+encryption, active-actor indexes, physical erasure and deployment policy.
+
+```ts
+import { createConversationMemory } from '@plasius/ai-rag/conversation-memory';
+const memory = createConversationMemory({ store: privateRecords, identity,
+  policy: { version: 'extract-1', excerptChars: 512 }, timeoutMs: 5000 });
+const before = await memory.snapshot(signal);
+await memory.append(before.generation, exactSourceEvent, signal);
+await memory.beginRebuild(backgroundJobId, signal);
+const progress = await memory.rebuildPage(backgroundJobId, 50, signal);
+```
+
+Store received-input events before generation when crash recovery must retain
+unanswered input. Generated replies remain attributed statements, not proof of
+hearing/world effects. See [the protocol](docs/conversation-memory.md) and
+[ADR0004](docs/adrs/adr-0004-conversation-source-projections.md).
