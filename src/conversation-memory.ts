@@ -103,7 +103,7 @@ export function createConversationMemory(options: {
   function exchangeShape(v: unknown): v is ConversationExchange {
     return own(v) && id(v.turnId) && id(v.conversationId) && typeof v.at === "string" && v.at.length <= 64 && Number.isFinite(Date.parse(v.at)) &&
       ["text", "voice", "event"].includes(String(v.inputMethod)) && (v.responseState === "generated" || v.responseState === "not-generated" && v.responseText === "") && (v.requestId === undefined || id(v.requestId)) &&
-      typeof v.userText === "string" && v.userText.length <= maxText && typeof v.responseText === "string" && v.responseText.length <= maxText &&
+      typeof v.userText === "string" && v.userText.length <= maxText && typeof v.responseText === "string" && v.responseText.length <= maxText && v.userText.length + v.responseText.length > 0 &&
       Object.keys(v).filter((k) => k !== "requestId").sort().join() === "at,conversationId,inputMethod,responseState,responseText,turnId,userText";
   }
   async function run<T>(signal: AbortSignal | undefined, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -169,7 +169,7 @@ export function createConversationMemory(options: {
   }
   function extract(node: Receipt, source: Source): SourcedConversationMemory {
     return { turnId: node.turnId, sequence: node.sequence,
-      fragments: (["userText", "responseText"] as const).map((field) => ({
+      fragments: (["userText", "responseText"] as const).filter((field) => source.exchange[field].length > 0).map((field) => ({
         sourceId: node.sourceId, sourceDigest: node.sourceDigest, field,
         classification: field === "userText" ? "participant-statement" : "generated-response",
         start: 0, length: Math.min(policy.excerptChars, source.exchange[field].length),
@@ -177,8 +177,9 @@ export function createConversationMemory(options: {
       })) };
   }
   function memoryShape(value: unknown, node: Node): value is SourcedConversationMemory {
-    return own(value) && value.turnId === node.turnId && value.sequence === node.sequence && Array.isArray(value.fragments) && value.fragments.length === 2 &&
-      value.fragments.every((f: unknown, i: number) => own(f) && f.sourceId === node.sourceId && f.sourceDigest === node.sourceDigest && f.field === (i === 0 ? "userText" : "responseText") && f.classification === (i === 0 ? "participant-statement" : "generated-response") && f.start === 0 && integer(f.length) && f.length <= policy.excerptChars && typeof f.text === "string" && f.text.length === f.length && typeof f.truncated === "boolean");
+    return own(value) && value.turnId === node.turnId && value.sequence === node.sequence && Array.isArray(value.fragments) && value.fragments.length >= 1 && value.fragments.length <= 2 &&
+      new Set(value.fragments.map((f: unknown) => own(f) ? f.field : null)).size === value.fragments.length &&
+      value.fragments.every((f: unknown) => own(f) && f.sourceId === node.sourceId && f.sourceDigest === node.sourceDigest && ["userText", "responseText"].includes(String(f.field)) && f.classification === (f.field === "userText" ? "participant-statement" : "generated-response") && f.start === 0 && integer(f.length) && f.length > 0 && f.length <= policy.excerptChars && typeof f.text === "string" && f.text.length === f.length && typeof f.truncated === "boolean");
   }
   const buildShape = (v: unknown): v is Build => own(v) && sameIdentity(v.identity) && snapshotShape(v.snapshot) && samePolicy(v.policy) && integer(v.processed) && v.processed <= v.snapshot.sequence && (v.processed === v.snapshot.sequence ? v.cursor === null : recordId(v.cursor));
   const projectionShape = (v: unknown): v is Projection => own(v) && sameIdentity(v.identity) && snapshotShape(v.snapshot) && own(v.policy) && id(v.policy.version) && integer(v.policy.excerptChars);

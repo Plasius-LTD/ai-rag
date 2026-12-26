@@ -119,6 +119,11 @@ it("retains received input before generation, then correlates a separate generat
   await restarted.append(1, { ...exchange(2), requestId: "request-1", userText: "" });
   expect((await restarted.snapshot()).sequence).toBe(2);
   expect((await restarted.readExchange(1, "turn-2"))?.exchange.requestId).toBe("request-1");
+  await restarted.beginRebuild("input-first"); await restarted.rebuildPage("input-first", 10);
+  const recalled = await restarted.recall("invented", { maxScan: 10, maxResults: 10 });
+  expect(recalled.memories.every((m) => m.fragments.length === 1)).toBe(true);
+  expect(recalled.memories.find((m) => m.turnId === "turn-1")?.fragments[0]?.classification).toBe("participant-statement");
+  expect(recalled.memories.find((m) => m.turnId === "turn-2")?.fragments[0]?.classification).toBe("generated-response");
 });
 it("does not let an old completed rebuild replace newer coverage", async () => {
   const f = fixture();
