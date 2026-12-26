@@ -34,6 +34,26 @@
         "types": "./dist/conversation-memory.d.cts",
         "default": "./dist/conversation-memory.cjs"
       }
+    },
+    "./source-journal": {
+      "import": {
+        "types": "./dist/source-journal.d.ts",
+        "default": "./dist/source-journal.js"
+      },
+      "require": {
+        "types": "./dist/source-journal.d.cts",
+        "default": "./dist/source-journal.cjs"
+      }
+    },
+    "./idle-memory": {
+      "import": {
+        "types": "./dist/idle-memory.d.ts",
+        "default": "./dist/idle-memory.js"
+      },
+      "require": {
+        "types": "./dist/idle-memory.d.cts",
+        "default": "./dist/idle-memory.cjs"
+      }
     }
   },
   "scripts": {
