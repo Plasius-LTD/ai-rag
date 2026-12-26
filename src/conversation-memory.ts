@@ -132,7 +132,7 @@ export function createConversationMemory(options: {
   function ensureGeneration(value: ConversationSnapshot, generation: number) { if (value.generation !== generation) fail("stale"); }
   const sourceId = (generation: number, turnId: string) => `s-${generation}-${turnId}`;
   const receiptId = (generation: number, turnId: string) => `r-${generation}-${turnId}`;
-  const memoryId = (generation: number, turnId: string) => `m-${generation}-${policy.version}-${turnId}`;
+  const memoryId = (generation: number, turnId: string) => `m-${generation}-${policy.version.length}-${policy.version}-${turnId}`;
   async function finish(current: { value: Head; etag: string }, signal: AbortSignal) {
     if (!current.value.pending) return;
     // A published pending head is already a committed source. Helpers persist
@@ -183,7 +183,8 @@ export function createConversationMemory(options: {
           const previous = await store.read(receiptId(generation, exchange.turnId), s);
           if (previous) {
             const receipt = checked<Receipt>(previous, receiptShape);
-            if (receipt.sourceDigest !== source.digest || receipt.sourceId !== sourceId(generation, exchange.turnId) || receipt.generation !== generation || receipt.turnId !== exchange.turnId || receipt.sequence > current.value.sequence) fail("integrity");
+            const latest = await head(s); ensureGeneration(latest.value, generation);
+            if (receipt.sourceDigest !== source.digest || receipt.sourceId !== sourceId(generation, exchange.turnId) || receipt.generation !== generation || receipt.turnId !== exchange.turnId || receipt.sequence > latest.value.sequence) fail("integrity");
             return receipt;
           }
           const sequence = current.value.sequence + 1; if (!Number.isSafeInteger(sequence)) fail("integrity");
@@ -207,7 +208,8 @@ export function createConversationMemory(options: {
         await finish(current, s);
         const record = await store.read(receiptId(generation, turnId), s); if (!record) return null;
         const receipt = checked<Receipt>(record, receiptShape);
-        if (receipt.generation !== generation || receipt.turnId !== turnId || receipt.sourceId !== sourceId(generation, turnId) || receipt.sequence > current.value.sequence) fail("integrity");
+        const latest = await head(s); ensureGeneration(latest.value, generation);
+        if (receipt.generation !== generation || receipt.turnId !== turnId || receipt.sourceId !== sourceId(generation, turnId) || receipt.sequence > latest.value.sequence) fail("integrity");
         const source = await loadSource(receipt, s);
         ensureGeneration((await head(s)).value, generation);
         return source;

@@ -159,3 +159,27 @@ it("bounds a hung adapter with safe diagnostics", async () => {
   const memory = createConversationMemory({ store: f.store, identity: f.identity, policy: { version: "v1", excerptChars: 64 }, timeoutMs: 5 });
   await expect(memory.snapshot()).rejects.toMatchObject({ code: "timeout", message: "Conversation memory operation failed." });
 });
+it("uses unambiguous projection keys across hyphenated policy and turn IDs", async () => {
+  const f = fixture();
+  await f.memory().append(1, { ...exchange(1), turnId: "c" });
+  await f.memory().append(1, { ...exchange(2), turnId: "b-c" });
+  for (const version of ["a-b", "a"]) {
+    const memory = createConversationMemory({ store: f.store, identity: f.identity, policy: { version, excerptChars: 100 } });
+    await memory.beginRebuild(`build-${version}`);
+    expect((await memory.rebuildPage(`build-${version}`, 10)).published).toBe(true);
+    expect((await memory.recall("statement", { maxScan: 10, maxResults: 10 })).memories.length).toBe(2);
+  }
+});
+it("refreshes valid receipts committed after the initial head read", async () => {
+  for (const operation of ["read", "append"]) {
+    const f = fixture(); await f.memory().snapshot();
+    const read = f.store.read; let raced = false;
+    f.store.read = async (key, signal) => {
+      if (!raced && key === "r-1-turn-1") { raced = true; await f.memory().append(1, exchange(1)); }
+      return read(key, signal);
+    };
+    if (operation === "read") expect((await f.memory().readExchange(1, "turn-1"))?.exchange).toEqual(exchange(1));
+    else expect((await f.memory().append(1, exchange(1))).sequence).toBe(1);
+    expect((await f.memory().snapshot()).sequence).toBe(1);
+  }
+});
