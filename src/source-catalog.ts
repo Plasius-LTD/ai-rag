@@ -137,9 +137,11 @@ export function createSourceCatalog<E, M extends {turnId:string;sequence:number;
     snapshot(signal?: AbortSignal) { return run(signal, async (s) => snapshot((await head(s)).value)); },
     /** Commit exact sources with bounded CAS contention and helper-completed receipts. */
     append(generation: number, exchange: E, signal?: AbortSignal) {
-      const captured=structuredClone(exchange);
       return run(signal, async (s): Promise<Receipt> => {
-        exchange=captured;
+        // run invokes this work before its first await: capture immediately,
+        // but reject a malformed non-cloneable input through the public error contract.
+        try { exchange=structuredClone(exchange); }
+        catch { return fail("invalid"); }
         if (!integer(generation) || generation < 1 || !codec.valid(exchange)) fail("invalid");
         ensureGeneration((await head(s)).value, generation);
         const source = await store.create(sourceId(generation, codec.eventId(exchange)), { identity, generation, [codec.field]: exchange }, s);

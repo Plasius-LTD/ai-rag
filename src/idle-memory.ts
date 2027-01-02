@@ -33,8 +33,11 @@ export function createIdleMemoryView(options:{store:ConversationRecordStore;iden
  const snap=(v:unknown):v is ConversationSnapshot=>object(v)&&integer(v.generation)&&v.generation>0&&integer(v.sequence)&&(v.sequence===0?v.tail===null:typeof v.tail==="string"&&/^[a-z0-9-]{1,128}$/.test(v.tail));
  const fragment=(v:unknown)=>object(v)&&typeof v.sourceId==="string"&&typeof v.sourceDigest==="string"&&typeof v.field==="string"&&typeof v.classification==="string"&&v.start===0&&integer(v.length)&&v.length<=8192&&typeof v.text==="string"&&v.text.length===v.length&&typeof v.truncated==="boolean";
  const memory=(v:unknown)=>object(v)&&id(v.turnId)&&integer(v.sequence)&&Array.isArray(v.fragments)&&v.fragments.length<=32&&v.fragments.every(fragment);
- const viewShape=(v:unknown):v is View=>object(v)&&same(v.identity)&&snap(v.snapshot)&&object(v.policy)&&v.policy.version===policy.version&&v.policy.recentLimit===policy.recentLimit&&v.policy.summaryLimit===policy.summaryLimit&&
-  Array.isArray(v.recent)&&v.recent.length<=policy.recentLimit&&v.recent.every(memory)&&object(v.summary)&&integer(v.summary.sourceRecords)&&integer(v.summary.omittedFragments)&&Array.isArray(v.summary.groups)&&v.summary.groups.length<=policy.summaryLimit&&v.summary.groups.every(g=>fragment(g)&&object(g)&&id(g.turnId)&&integer(g.sequence)&&integer(g.occurrences)&&g.occurrences>0);
+ const policyShape=(v:unknown):v is Policy=>object(v)&&id(v.version)&&v.version.length<=16&&integer(v.recentLimit)&&v.recentLimit>=1&&v.recentLimit<=16&&integer(v.summaryLimit)&&v.summaryLimit>=1&&v.summaryLimit<=128;
+ const samePolicy=(v:Policy)=>v.version===policy.version&&v.recentLimit===policy.recentLimit&&v.summaryLimit===policy.summaryLimit;
+ const viewShape=(v:unknown):v is View=>object(v)&&same(v.identity)&&snap(v.snapshot)&&policyShape(v.policy)&&
+  Array.isArray(v.recent)&&v.recent.length<=v.policy.recentLimit&&v.recent.every(memory)&&object(v.summary)&&integer(v.summary.sourceRecords)&&integer(v.summary.omittedFragments)&&Array.isArray(v.summary.groups)&&v.summary.groups.length<=v.policy.summaryLimit&&v.summary.groups.every(g=>fragment(g)&&object(g)&&id(g.turnId)&&integer(g.sequence)&&integer(g.occurrences)&&g.occurrences>0);
+ const currentViewShape=(v:unknown):v is View=>viewShape(v)&&samePolicy(v.policy);
  const checked=<T>(v:unknown,valid:(v:unknown)=>boolean):T=>{if(!valid(v))fail("integrity");return v as T;};
  async function run<T>(signal:AbortSignal|undefined,work:(s:AbortSignal)=>Promise<T>){
   if(signal?.aborted)fail("aborted");const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;
@@ -53,7 +56,7 @@ export function createIdleMemoryView(options:{store:ConversationRecordStore;iden
  return {
   /** Persist a pinned source-only rebuild. Reusing an ID resumes its original snapshot. */
   begin(buildId:string,signal?:AbortSignal){return run(signal,async s=>{
-   const name=key(buildId),old=await read(name,s);if(old){const job=checked<Job>(old.value,viewShape);await fresh(job.snapshot.generation,s);return job.snapshot;}
+   const name=key(buildId),old=await read(name,s);if(old){const job=checked<Job>(old.value,currentViewShape);await fresh(job.snapshot.generation,s);return job.snapshot;}
    const snapshot=await options.source.snapshot(s);
    const job:Job={identity,snapshot,policy,processed:0,cursor:snapshot.tail?{id:snapshot.tail,sequence:snapshot.sequence}:null,recent:[],summary:{sourceRecords:0,omittedFragments:0,groups:[]}};
    const saved=await cas(name,null,job,s);if(!saved)fail("contention");await fresh(snapshot.generation,s);return snapshot;
@@ -61,7 +64,7 @@ export function createIdleMemoryView(options:{store:ConversationRecordStore;iden
   /** One bounded durable page; a complete build is the only publication unit. */
   advance(buildId:string,maxItems:number,signal?:AbortSignal){return run(signal,async s=>{
    bounded(maxItems,1,1000);const name=key(buildId),record=await read(name,s);
-   const job=structuredClone(checked<Job>(record?.value,v=>viewShape(v)&&object(v)&&integer(v.processed)&&v.processed<=v.snapshot.sequence&&(v.processed===v.snapshot.sequence?v.cursor===null:object(v.cursor)&&v.cursor.sequence===v.snapshot.sequence-v.processed&&typeof v.cursor.id==="string")));
+   const job=structuredClone(checked<Job>(record?.value,v=>currentViewShape(v)&&object(v)&&integer(v.processed)&&v.processed<=v.snapshot.sequence&&(v.processed===v.snapshot.sequence?v.cursor===null:object(v.cursor)&&v.cursor.sequence===v.snapshot.sequence-v.processed&&typeof v.cursor.id==="string")));
    await fresh(job.snapshot.generation,s);
    if(job.processed<job.snapshot.sequence){
     const page=await options.source.sourcePage(job.snapshot,job.cursor,maxItems,s);
@@ -95,8 +98,16 @@ export function createIdleMemoryView(options:{store:ConversationRecordStore;iden
    const snapshot=await options.source.snapshot(s),record=await read("idle-head",s);
    const old=record?.value;
    let view:View|undefined;
-   if(old){const header=checked<{snapshot:ConversationSnapshot}>(old,v=>object(v)&&same(v.identity)&&snap(v.snapshot));if(header.snapshot.generation===snapshot.generation)view=checked<View>(old,viewShape);}
-   if(view&&view.snapshot.sequence>snapshot.sequence)fail("integrity");
+   if(old){
+    const header=checked<{snapshot:ConversationSnapshot}>(old,v=>object(v)&&same(v.identity)&&snap(v.snapshot));
+    if(header.snapshot.generation===snapshot.generation){
+     const candidate=checked<View>(old,viewShape);
+     if(candidate.snapshot.sequence>snapshot.sequence)fail("integrity");
+     // Validate the stored view using its original policy. A valid older policy
+     // is a cache miss, not corrupt data, and is left intact until publication.
+     if(samePolicy(candidate.policy))view=candidate;
+    }
+   }
    const current=await options.source.sourcePage(snapshot,null,policy.recentLimit,s);
    await fresh(snapshot.generation,s);
    const covered=Math.max(0,(view?.snapshot.sequence??0)-policy.recentLimit),older=Math.max(0,snapshot.sequence-policy.recentLimit);

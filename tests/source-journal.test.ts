@@ -70,3 +70,53 @@ it("keeps corrections as separate exact sources and exposes long-excerpt truncat
  expect(result.summary.groups[0]!.truncated).toBe(true);expect(result.summary.groups[0]!.classification).toBe("client-report");
  expect((await f.journal.readEvent(1,"event-0"))!.description).toBe("I prefer invented red cloth");
 });
+
+it.each([
+ {version:"idle-v2",recentLimit:16,summaryLimit:8},
+ {version:"idle-v1",recentLimit:8,summaryLimit:8},
+ {version:"idle-v1",recentLimit:16,summaryLimit:4},
+])("treats an outdated idle policy as a cache miss until a complete replacement",async policy=>{
+ const f=fixture();
+ for(let i=0;i<20;i++)await f.append(i);
+ const old=f.view();await old.begin("old-policy");await old.advance("old-policy",100);
+ const oldHead=structuredClone(f.records.get("idle-head"));
+ const current=createIdleMemoryView({store:f.store,identity:f.identity,source:f.journal,policy});
+ const missing=await current.read();
+ expect(missing.projectionSequence).toBe(0);
+ expect(missing.recent.map(m=>m.sequence)).toEqual(Array.from({length:policy.recentLimit},(_,i)=>20-i));
+ expect(missing.summary).toEqual({sourceRecords:0,omittedFragments:0,groups:[]});
+ expect(missing.uncompactedRecords).toBe(20-policy.recentLimit);
+ expect(f.records.get("idle-head")).toEqual(oldHead);
+ expect((await f.journal.readEvent(1,"event-0"))?.description).toBe("Invented event 0");
+ await current.begin("new-policy");expect((await current.advance("new-policy",1)).published).toBe(false);
+ expect((await current.read()).projectionSequence).toBe(0);
+ expect((await current.advance("new-policy",100)).published).toBe(true);
+ const replaced=await current.read();
+ expect(replaced.projectionSequence).toBe(20);
+ expect(replaced.summary.sourceRecords).toBe(20-policy.recentLimit);
+ expect(replaced.uncompactedRecords).toBe(0);
+});
+it("does not interpret an invalid or foreign idle projection as a policy cache miss",async()=>{
+ const f=fixture();await f.append(0);
+ await f.view().begin("valid");await f.view().advance("valid",5);
+ const stored=f.records.get("idle-head")!;
+ const valid=stored.value;
+ stored.value={identity:f.identity,snapshot:{generation:1,sequence:1,tail:"n-1-1-event-0"},policy:{version:"idle-v2",recentLimit:17,summaryLimit:8},recent:[],summary:{sourceRecords:0,omittedFragments:0,groups:[]}};
+ await expect(f.view().read()).rejects.toMatchObject({code:"integrity"});
+ stored.value=valid;
+ const foreign=createIdleMemoryView({store:f.store,identity:{...f.identity,participantId:"foreign-character"},source:f.journal,policy:{version:"idle-v2",recentLimit:16,summaryLimit:8}});
+ await expect(foreign.read()).rejects.toMatchObject({code:"integrity"});
+ expect((await f.view().read()).projectionSequence).toBe(1);
+});
+it("rejects non-cloneable journal inputs through the controlled promise and captures valid payloads immediately",async()=>{
+ const f=fixture();
+ const malformed={eventId:"bad-clone",description:"Invented report",authority:false as const,callback:()=>0};
+ const result=f.journal.append(1,malformed);
+ await expect(result).rejects.toMatchObject({code:"invalid",message:"Conversation memory operation failed."});
+ expect(f.records.size).toBe(0);
+ const event={eventId:"capture",description:"Original report",authority:false as const};
+ const pending=f.journal.append(1,event);
+ event.description="Mutated after submission";
+ await expect(pending).resolves.toMatchObject({sequence:1});
+ expect((await f.journal.readEvent(1,event.eventId))?.description).toBe("Original report");
+});

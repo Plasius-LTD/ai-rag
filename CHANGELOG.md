@@ -15,7 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - (placeholder)
 
 - **Fixed**
-  - (placeholder)
+  - Treat an outdated idle-memory policy as an uncovered cache miss until a complete replacement publishes, preserving corruption and ownership checks.
+  - Reject non-cloneable append inputs through the controlled promise error contract without writes.
 
 - **Security**
   - (placeholder)

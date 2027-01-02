@@ -198,3 +198,15 @@ it("fails closed if an established archive loses its authoritative head", async 
   f.records.set("head", backup);
   expect((await f.memory().readExchange(1, "turn-1"))?.exchange).toEqual(exchange(1));
 });
+
+it("rejects non-cloneable conversation inputs asynchronously without native error details or writes", async () => {
+  const f = fixture();
+  const malformed = { ...exchange(1), callback: () => "Private fixture marker" };
+  const result = f.memory().append(1, malformed);
+  await expect(result).rejects.toMatchObject({ code: "invalid", message: "Conversation memory operation failed." });
+  expect(f.records.size).toBe(0);
+  const pending = exchange(2);
+  const accepted = f.memory().append(1, pending);
+  await expect(accepted).resolves.toMatchObject({ sequence: 1 });
+  expect((await f.memory().readExchange(1, pending.turnId))?.exchange).toEqual(pending);
+});
