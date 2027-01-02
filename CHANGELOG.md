@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- Add typed source journals and restartable idle16+summary recall views over a shared, backward-compatible committed-source catalogue. Preserve full originals, source provenance, explicit omissions/concurrent tails and erasure fencing.
+
 - **Added**
   - (placeholder)
 
@@ -13,7 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - (placeholder)
 
 - **Fixed**
-  - (placeholder)
+  - Treat an outdated idle-memory policy as an uncovered cache miss until a complete replacement publishes, preserving corruption and ownership checks.
+  - Reject non-cloneable append inputs through the controlled promise error contract without writes.
 
 - **Security**
   - (placeholder)

@@ -122,3 +122,7 @@ Store received-input events before generation when crash recovery must retain
 unanswered input. Generated replies remain attributed statements, not proof of
 hearing/world effects. See [the protocol](docs/conversation-memory.md) and
 [ADR0004](docs/adrs/adr-0004-conversation-source-projections.md).
+
+## Typed history and idle recall
+
+Use the optional `@plasius/ai-rag/source-journal` entry for schema-validated structured events, and `@plasius/ai-rag/idle-memory` for resumable background views over either journals or conversation archives. Both reuse the same committed catalogue and erasure-generation protocol. A view returns at most16 recent source records plus bounded attributed extracts of older sources, explicit summary omissions and an uncovered-tail count. Full originals remain intact. A host schedules idle work, enforces private authenticated storage and caches the derived view near its decision worker; no model or network calls are introduced into a decision deadline. See [idle memory](docs/idle-memory.md).

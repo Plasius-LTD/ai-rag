@@ -5,3 +5,5 @@
 - [ADR-0003: Hosted OIDC Package Publication](./adr-0003-hosted-oidc-package-publication.md)
 
 - [ADR0004 — Conversation sources and projections](adr-0004-conversation-source-projections.md)
+
+- [ADR0005: Typed journals and idle recall](adr-0005-typed-journals-and-idle-recall.md)

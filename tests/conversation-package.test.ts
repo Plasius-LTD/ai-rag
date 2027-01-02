@@ -34,8 +34,14 @@ it("uses the actual packed memory entry in ESM, CJS, strict types and a portable
     run(process.execPath, ["-e", `const module=require('@plasius/ai-rag/conversation-memory');(async()=>{${exercise}})().catch(()=>process.exit(1));`], consumer);
     for (const extension of ["mts", "cts"]) writeFileSync(join(consumer, `types.${extension}`), `import {createConversationMemory} from '@plasius/ai-rag/conversation-memory'; const result:ReturnType<typeof createConversationMemory>|undefined=undefined;void result;`);
     run(process.execPath, [require.resolve("typescript/lib/tsc.js"), "--noEmit", "--strict", "--skipLibCheck", "--module", "NodeNext", "--target", "ES2022", "types.mts", "types.cts"], consumer);
+    for(const entry of ["source-journal","idle-memory"]){
+      run(process.execPath,["--input-type=module","-e",`const m=await import('@plasius/ai-rag/${entry}');if(!Object.values(m).some(v=>typeof v==='function'))throw Error('missing export');`],consumer);
+      run(process.execPath,["-e",`if(!Object.values(require('@plasius/ai-rag/${entry}')).some(v=>typeof v==='function'))throw Error('missing export');`],consumer);
+    }
+    for (const extension of ["mts","cts"]) writeFileSync(join(consumer,`new-types.${extension}`),`import {createSourceJournal} from '@plasius/ai-rag/source-journal';import {createIdleMemoryView} from '@plasius/ai-rag/idle-memory';void createSourceJournal;void createIdleMemoryView;`);
+    run(process.execPath,[require.resolve("typescript/lib/tsc.js"),"--noEmit","--strict","--skipLibCheck","--module","NodeNext","--target","ES2022","new-types.mts","new-types.cts"],consumer);
     const { buildSync } = require("esbuild");
-    const bundle = buildSync({ stdin: { contents: "export {createConversationMemory} from '@plasius/ai-rag/conversation-memory';", resolveDir: consumer }, bundle: true, platform: "browser", write: false, format: "esm" });
+    const bundle = buildSync({ stdin: { contents: "export {createConversationMemory} from '@plasius/ai-rag/conversation-memory';export {createSourceJournal} from '@plasius/ai-rag/source-journal';export {createIdleMemoryView} from '@plasius/ai-rag/idle-memory';", resolveDir: consumer }, bundle: true, platform: "browser", write: false, format: "esm" });
     expect(bundle.outputFiles[0].text).not.toMatch(/node:|@azure|OPENAI_API_KEY/);
   } finally { rmSync(temporary, { recursive: true, force: true }); }
 }, 90_000);
